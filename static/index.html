@@ -1,64 +1,109 @@
 <!doctype html>
-<html>
-    <head>
-        <title>buku</title>
-        <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, shrink-to-fit=no, viewport-fit=cover" />
-        <meta name="theme-color" content="#f9fafb" media="(prefers-color-scheme: light)" />
-        <meta name="theme-color" content="#111827" media="(prefers-color-scheme: dark)" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <link rel="manifest" href="/manifest.json" />
-        <script src="https://cdn.tailwindcss.com"></script>
-        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-        <script>
-            tailwind.config = {
-                theme: {
-                    extend: {
-                        fontFamily: {
-                            'system': ['system-ui', 'sans-serif']
-                        }
-                    }
-                }
-            }
-        </script>
-    </head>
-    <body class="font-system font-light bg-gray-50 dark:bg-gray-900">
-        <div id="app"></div>
-        <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
-        <script type="module" src="/js/app.js"></script>
-        <script>
-            // Register service worker
-            if ('serviceWorker' in navigator) {
-                window.addEventListener('load', () => {
-                    navigator.serviceWorker.register('/sw.js')
-                        .then(registration => {
-                            console.log('SW registered: ', registration);
-                            
-                            // Check for updates
-                            registration.addEventListener('updatefound', () => {
-                                const newWorker = registration.installing;
-                                newWorker.addEventListener('statechange', () => {
-                                    if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                                        // New content available
-                                        window.dispatchEvent(new CustomEvent('sw-update-available', {
-                                            detail: { registration }
-                                        }));
-                                    }
-                                });
-                            });
-                        })
-                        .catch(error => {
-                            console.log('SW registration failed: ', error);
-                        });
-                    
-                    // Listen for service worker messages
-                    navigator.serviceWorker.addEventListener('message', event => {
-                        if (event.data && event.data.type === 'SW_UPDATED') {
-                            window.dispatchEvent(new CustomEvent('sw-updated'));
-                        }
-                    });
-                });
-            }
-        </script>
-    </body>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>buku</title>
+  <meta name="theme-color" content="#f5f0e6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1a1714" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="/manifest.json">
+
+  <!-- Tailwind (play build, runs in the browser: no build step) -->
+  <script src="/vendor/tailwind-3.4.17.js"></script>
+  <script>
+    // Paper and ink: the whole UI uses the stone-* scale, so redefining it
+    // here turns every page into warm paper (light) or night paper (dark).
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            stone: {
+              50: 'rgb(var(--stone-50) / <alpha-value>)',
+              100: 'rgb(var(--stone-100) / <alpha-value>)',
+              200: 'rgb(var(--stone-200) / <alpha-value>)',
+              300: 'rgb(var(--stone-300) / <alpha-value>)',
+              400: 'rgb(var(--stone-400) / <alpha-value>)',
+              500: 'rgb(var(--stone-500) / <alpha-value>)',
+              600: 'rgb(var(--stone-600) / <alpha-value>)',
+              700: 'rgb(var(--stone-700) / <alpha-value>)',
+              800: 'rgb(var(--stone-800) / <alpha-value>)',
+              900: 'rgb(var(--stone-900) / <alpha-value>)',
+              950: 'rgb(var(--stone-950) / <alpha-value>)',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Paper palette as variables so dark mode can brighten the mid tones
+       (secondary text) without touching light mode. */
+    :root { --stone-50: 245 240 230; --stone-100: 238 231 217; --stone-200: 226 216 197; --stone-300: 207 194 170; --stone-400: 166 154 132; --stone-500: 132 121 102; --stone-600: 101 92 77; --stone-700: 75 68 57; --stone-800: 53 48 41; --stone-900: 37 33 28; --stone-950: 26 23 20; }
+    @media (prefers-color-scheme: dark) { :root { --stone-200: 236 228 212; --stone-300: 217 205 182; --stone-400: 196 184 162; --stone-500: 169 157 135; --stone-600: 133 122 103; } }
+  </style>
+  <style type="text/tailwindcss">
+    @layer base {
+      html { -webkit-tap-highlight-color: transparent; }
+      body { @apply bg-stone-50 font-sans text-stone-800 antialiased dark:bg-stone-950 dark:text-stone-200; }
+      /* Faint paper grain over the page background. */
+      body::before {
+        content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .28 0 0 0 0 .2 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      }
+      @media (prefers-color-scheme: dark) { body::before { opacity: .25; } }
+      /* iOS Safari gives date inputs an intrinsic min-width, so two of them
+         overflow a two-column grid. Let them shrink and style like inputs. */
+      input[type="date"] { @apply min-w-0 appearance-none; min-height: 2.5rem; }
+      input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+
+      /* Modal / bottom sheet transition (see Modal in components.js) */
+      .sheet-enter-active, .sheet-leave-active { transition: opacity .2s ease; }
+      .sheet-enter-from, .sheet-leave-to { opacity: 0; }
+      .sheet-enter-active .sheet-panel, .sheet-leave-active .sheet-panel { transition: transform .26s cubic-bezier(.2, .8, .2, 1); }
+      .sheet-enter-from .sheet-panel, .sheet-leave-to .sheet-panel { transform: translateY(100%); }
+      @media (min-width: 640px) {
+        .sheet-enter-from .sheet-panel, .sheet-leave-to .sheet-panel { transform: translateY(8px) scale(.98); }
+      }
+    }
+    @layer components {
+      /* Minimal: no boxes. Content sits on the page, hairlines separate rows,
+         type carries the hierarchy, amber is the only colour. */
+      .page-title { @apply text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-50; }
+      .eyebrow { @apply text-sm font-medium text-stone-400 dark:text-stone-500; }
+      .label { @apply mb-1.5 block text-sm text-stone-500 dark:text-stone-400; }
+      .link { @apply underline decoration-stone-300 underline-offset-4 transition-colors hover:decoration-stone-600 dark:decoration-stone-600 dark:hover:decoration-stone-300; }
+      .back-link { @apply mb-4 inline-flex items-center gap-1 text-sm text-stone-500 transition-colors hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100; }
+
+      .list { @apply divide-y divide-stone-200/80 dark:divide-stone-800/80; }
+      .row { @apply flex items-center gap-4 py-3.5 transition-opacity active:opacity-60 sm:hover:opacity-70; }
+
+      .btn { @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400 disabled:pointer-events-none disabled:opacity-50; }
+      .btn-primary { @apply bg-stone-900 text-stone-50 hover:bg-stone-700 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-50; }
+      .btn-secondary { @apply bg-stone-200/70 text-stone-800 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700; }
+      .btn-ghost { @apply text-stone-500 hover:bg-stone-200/60 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100; }
+      .btn-danger { @apply text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50; }
+      .btn-danger-solid { @apply bg-red-600 text-white hover:bg-red-700; }
+
+      .input { @apply block w-full rounded-lg border-0 bg-stone-200/50 px-3 py-2.5 text-base text-stone-900 placeholder-stone-400 transition focus:bg-stone-200/80 focus:outline-none focus:ring-0 dark:bg-stone-900 dark:text-stone-100 dark:focus:bg-stone-800 sm:text-sm; }
+
+      .segmented { @apply flex gap-5 overflow-x-auto; scrollbar-width: none; }
+      .segment { @apply -mb-px shrink-0 whitespace-nowrap border-b-2 border-transparent pb-1.5 text-sm text-stone-400 transition-colors hover:text-stone-700 dark:text-stone-500 dark:hover:text-stone-300; }
+      .segment-active { @apply border-stone-900 font-medium text-stone-900 dark:border-stone-100 dark:text-stone-50; }
+
+      .chip { @apply shrink-0 text-sm tabular-nums text-stone-400 transition-colors hover:text-stone-700 dark:text-stone-500 dark:hover:text-stone-300; }
+      .chip-active { @apply font-semibold text-stone-900 dark:text-stone-50; }
+    }
+  </style>
+
+  <!-- Vue as a native ES module: no bundler -->
+  <script type="importmap">{ "imports": { "vue": "/vendor/vue-3.5.47.esm-browser.prod.js" } }</script>
+  <script type="module" src="/js/main.js"></script>
+</head>
+<body>
+  <div id="app"></div>
+</body>
 </html>

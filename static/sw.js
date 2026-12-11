@@ -1,115 +1,35 @@
-const CACHE_NAME = 'buku-v1';
-const STATIC_CACHE = 'buku-static-v1';
-const DYNAMIC_CACHE = 'buku-dynamic-v1';
+// Network first, cache as an offline fallback, so a new deploy is picked up
+// on the next load. API responses are never cached: they hold private data.
+const CACHE = 'buku-v3';
+const SHELL = '/page/'; // every /page/* URL serves the same index.html
 
-const STATIC_FILES = [
-  '/',
-  '/js/app.js',
-  '/manifest.json',
-  'https://cdn.tailwindcss.com',
-  'https://unpkg.com/vue@3/dist/vue.global.js',
-  'https://cdn.jsdelivr.net/npm/chart.js'
-];
+self.addEventListener('install', () => self.skipWaiting());
 
-// Install event - cache static resources
-self.addEventListener('install', event => {
-  console.log('Service worker installing...');
-  
-  event.waitUntil(
-    caches.open(STATIC_CACHE)
-      .then(cache => {
-        console.log('Caching static files');
-        return cache.addAll(STATIC_FILES);
-      })
-      .then(() => {
-        // Force the waiting service worker to become the active service worker
-        return self.skipWaiting();
-      })
-  );
-});
-
-// Activate event - clean old caches and take control
-self.addEventListener('activate', event => {
-  console.log('Service worker activating...');
-  
+self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then(cacheNames => {
-        return Promise.all(
-          cacheNames.map(cacheName => {
-            if (cacheName !== STATIC_CACHE && cacheName !== DYNAMIC_CACHE) {
-              console.log('Deleting old cache:', cacheName);
-              return caches.delete(cacheName);
-            }
-          })
-        );
-      })
-      .then(() => {
-        // Take control of all pages immediately
-        return self.clients.claim();
-      })
-      .then(() => {
-        // Notify all clients that a new version is available
-        return self.clients.matchAll();
-      })
-      .then(clients => {
-        clients.forEach(client => {
-          client.postMessage({ type: 'SW_UPDATED' });
-        });
-      })
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
   );
 });
 
-// Fetch event - serve from cache with network fallback
-self.addEventListener('fetch', event => {
+self.addEventListener('fetch', (event) => {
   const { request } = event;
-  
-  // Handle API requests differently
-  if (request.url.includes('/api/')) {
-    // For API requests, try network first, then cache
-    event.respondWith(
-      fetch(request)
-        .then(response => {
-          // Cache successful API responses
-          if (response.ok) {
-            const responseClone = response.clone();
-            caches.open(DYNAMIC_CACHE)
-              .then(cache => cache.put(request, responseClone));
-          }
-          return response;
-        })
-        .catch(() => {
-          // Fallback to cache if network fails
-          return caches.match(request);
-        })
-    );
-  } else {
-    // For static resources, try cache first, then network
-    event.respondWith(
-      caches.match(request)
-        .then(response => {
-          if (response) {
-            return response;
-          }
-          
-          return fetch(request)
-            .then(response => {
-              // Cache new resources
-              if (response.ok) {
-                const responseClone = response.clone();
-                caches.open(DYNAMIC_CACHE)
-                  .then(cache => cache.put(request, responseClone));
-              }
-              return response;
-            });
-        })
-    );
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) {
+    return;
   }
-});
 
-// Listen for messages from the main thread
-self.addEventListener('message', event => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
-    self.skipWaiting();
-  }
+  const key = request.mode === 'navigate' ? SHELL : request;
+  event.respondWith(
+    fetch(request)
+      .then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put(key, copy));
+        }
+        return response;
+      })
+      .catch(() => caches.match(key).then((cached) => cached || Response.error())),
+  );
 });
