@@ -2,6 +2,7 @@ package gbook
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -36,7 +37,16 @@ type item struct {
 
 type response struct {
 	Items []item `json:"items"`
+	Error *struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+	} `json:"error"`
 }
+
+// ErrQuota means Google refused the request for quota or rate reasons,
+// typically because no API key is configured and the shared anonymous
+// quota is used up.
+var ErrQuota = errors.New("google books quota exceeded")
 
 func (v *volume) FirstAuthor() string {
 	if len(v.Authors) > 0 {
@@ -57,7 +67,7 @@ func (v *volume) ISBN() string {
 	return ""
 }
 
-func Search(query string, maxResults string, apiKey string) []Book {
+func Search(query string, maxResults string, apiKey string) ([]Book, error) {
 	size, _ := strconv.Atoi(maxResults)
 	if size == 0 {
 		size = 10
@@ -68,10 +78,25 @@ func Search(query string, maxResults string, apiKey string) []Book {
 	}
 	agent := fiber.AcquireClient().Get("https://www.googleapis.com/books/v1/volumes")
 	agent.QueryString(qs)
-	_, body, _ := agent.Bytes()
+	status, body, errs := agent.Bytes()
+	if len(errs) > 0 {
+		return nil, fmt.Errorf("google books request failed: %w", errs[0])
+	}
 
 	results := response{}
-	json.Unmarshal(body, &results)
+	if err := json.Unmarshal(body, &results); err != nil {
+		return nil, fmt.Errorf("google books: unexpected response (HTTP %d)", status)
+	}
+	if results.Error != nil || status >= 400 {
+		code := status
+		if results.Error != nil && results.Error.Code != 0 {
+			code = results.Error.Code
+		}
+		if code == 429 || code == 403 {
+			return nil, ErrQuota
+		}
+		return nil, fmt.Errorf("google books: HTTP %d", code)
+	}
 
 	books := []Book{}
 	for i, item := range results.Items {
@@ -84,5 +109,5 @@ func Search(query string, maxResults string, apiKey string) []Book {
 		})
 	}
 
-	return books
+	return books, nil
 }

@@ -40,6 +40,8 @@ services:
       - DB_PATH
       - DEBUG
       - LISTEN_PORT
+      - BUKU_USERNAME
+      - BUKU_PASSWORD
 ```
 
 ## Configure
@@ -50,7 +52,18 @@ Create `.env` (sample: `env.sample`) and fill the values.
 DB_PATH=/db/db.sqlite
 DEBUG=false
 LISTEN_PORT=:9000
+BUKU_USERNAME=admin
+BUKU_PASSWORD=change-me
 ```
+
+### Authentication
+
+- Set both `BUKU_USERNAME` and `BUKU_PASSWORD` to enable login. Setting only one is an error.
+- With neither set, the server refuses to start unless it listens on a loopback address
+  (e.g. `LISTEN_PORT=127.0.0.1:9000`) or `BUKU_AUTH_DISABLED=true` is set (e.g. when an
+  authenticating reverse proxy sits in front).
+- The session cookie is `Secure` (HTTPS only) unless `DEBUG=true`. If you serve over plain
+  HTTP, set `COOKIE_SECURE=false`.
 
 ## TODO
 

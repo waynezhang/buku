@@ -1,9 +1,12 @@
 package route
 
 import (
+	"time"
 	"waynezhang/buku/internal/infra/config"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v2/middleware/helmet"
+	"github.com/gofiber/fiber/v2/middleware/limiter"
 	"github.com/gofiber/fiber/v2/middleware/logger"
 	"github.com/gofiber/fiber/v2/middleware/session"
 	"gorm.io/gorm"
@@ -36,17 +39,47 @@ func requireAuth(cfg *config.Config) fiber.Handler {
 func Load(cfg *config.Config, db *gorm.DB) *fiber.App {
 	f := fiber.New()
 	f.Use(logger.New())
+	f.Use(helmet.New(helmet.Config{
+		// Vue's runtime template compiler and the Tailwind play script need
+		// 'unsafe-eval'; Tailwind injects <style> tags and index.html has
+		// inline scripts, hence 'unsafe-inline'. All assets are self-hosted.
+		ContentSecurityPolicy: "default-src 'self'; " +
+			"script-src 'self' 'unsafe-inline' 'unsafe-eval'; " +
+			"style-src 'self' 'unsafe-inline'; " +
+			"img-src 'self' data: https:; " +
+			"connect-src 'self'; " +
+			"object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+	}))
 
 	// Initialize session store
-	store = session.New()
+	store = session.New(session.Config{
+		CookieHTTPOnly: true,
+		CookieSecure:   cfg.CookieSecure,
+		CookieSameSite: fiber.CookieSameSiteStrictMode,
+	})
+
+	loginLimiter := limiter.New(limiter.Config{
+		Max:        10,
+		Expiration: time.Minute,
+		LimitReached: func(c *fiber.Ctx) error {
+			return c.Status(fiber.StatusTooManyRequests).
+				JSON(fiber.Map{"ok": false, "message": "Too many login attempts, try again later"})
+		},
+	})
 
 	f.Get("/", func(c *fiber.Ctx) error { return c.Redirect("/page/login") })
 
-	f.Static("/", "./static")
+	// no-cache: browsers revalidate (cheap 304s) instead of guessing a cache
+	// lifetime, so a new frontend shows up on the next load.
+	noCache := func(c *fiber.Ctx) error {
+		c.Set(fiber.HeaderCacheControl, "no-cache")
+		return nil
+	}
+	f.Static("/", "./static", fiber.Static{ModifyResponse: noCache})
 	f.Get("/health", func(c *fiber.Ctx) error { return c.SendString("OK") })
 
 	// Authentication routes (unprotected)
-	f.Post("/api/login", func(c *fiber.Ctx) error {
+	f.Post("/api/login", loginLimiter, func(c *fiber.Ctx) error {
 		return apiLogin(c, cfg)
 	})
 	f.Post("/api/logout", func(c *fiber.Ctx) error {
@@ -138,6 +171,7 @@ func Load(cfg *config.Config, db *gorm.DB) *fiber.App {
 
 	// SPA fallback - serve index.html for all /page routes
 	f.Get("/page/*", func(c *fiber.Ctx) error {
+		c.Set(fiber.HeaderCacheControl, "no-cache")
 		return c.SendFile("./static/index.html")
 	})
 

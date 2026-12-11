@@ -18,11 +18,15 @@ type App struct {
 
 func New() *App {
 	app := App{}
-	app.config = config.Load()
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatalf("Invalid configuration: %s", err.Error())
+	}
+	app.config = cfg
 
 	db, err := database.Load(app.config.DatabasePath)
 	if err != nil {
-		log.Fatal("Failed to load database (%s).", err.Error())
+		log.Fatalf("Failed to load database (%s).", err.Error())
 	}
 	app.db = db
 	if app.config.Debug {
