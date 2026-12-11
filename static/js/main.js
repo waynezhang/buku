@@ -4,6 +4,7 @@ import { auth, ui } from './store.js';
 import { refreshAuth } from './api.js';
 import * as components from './components.js';
 import Home from './pages/home.js';
+import Journal from './pages/journal.js';
 import Books from './pages/books.js';
 import { BookView, BookEdit } from './pages/book.js';
 import { GroupList, GroupBooks } from './pages/groups.js';
@@ -14,6 +15,7 @@ import Login from './pages/login.js';
 // so bookmarks keep working.
 router.init([
   { path: '/page/home', component: Home },
+  { path: '/page/journal', component: Journal },
   { path: '/page/books', component: Books },
   { path: '/page/backlog', component: Books, props: { status: 'to-read' } },
   { path: '/page/book/new', component: BookEdit },
@@ -28,11 +30,11 @@ router.init([
 ]);
 
 const NAV = [
-  { href: '/page/home', label: 'Home', icon: 'home', match: (p) => p === '/page/home' },
-  { href: '/page/books', label: 'Books', icon: 'book', match: (p) => p.startsWith('/page/book') || p === '/page/backlog' },
-  { href: '/page/authors', label: 'Authors', icon: 'user', match: (p) => p.startsWith('/page/author') },
-  { href: '/page/serieses', label: 'Series', icon: 'layers', match: (p) => p.startsWith('/page/series') },
+  { href: '/page/home', label: 'Reading', icon: 'book', match: (p) => p === '/page/home' },
+  { href: '/page/books', label: 'Books', icon: 'library', match: (p) => /^\/page\/(book|backlog|author|series)/.test(p) },
+  { href: '/page/journal', label: 'Journal', icon: 'calendar', match: (p) => p === '/page/journal' },
 ];
+const SETTINGS = { href: '/page/admin', label: 'Settings', icon: 'settings', match: (p) => p.startsWith('/page/admin') };
 
 // On touch devices the fixed tab bar rides up on top of the keyboard, so hide
 // it while a field is focused. Scrolling the field into view is left to the
@@ -58,7 +60,7 @@ if (window.matchMedia('(pointer: coarse)').matches) {
 const App = {
   components: { Login },
   setup() {
-    const tabs = [NAV[0], NAV[1], { href: '/page/book/new', label: 'Add', icon: 'plus', add: true }, NAV[2], NAV[3]];
+    const tabs = [NAV[0], NAV[1], { href: '/page/book/new', label: 'Add', icon: 'plus', add: true }, NAV[2], SETTINGS];
     const inSettings = computed(() => route.path.startsWith('/page/admin'));
     return { auth, route, nav: NAV, tabs, inSettings, typing, ui };
   },
@@ -77,7 +79,7 @@ const App = {
           </nav>
           <div class="ml-auto flex items-center gap-1">
             <a href="/page/book/new" class="btn btn-primary hidden sm:inline-flex"><Icon name="plus" :size="16" />Add book</a>
-            <a href="/page/admin" class="btn btn-ghost px-2" aria-label="Settings"
+            <a href="/page/admin" class="btn btn-ghost hidden px-2 sm:inline-flex" aria-label="Settings"
                :class="inSettings && '!text-stone-900 dark:!text-stone-50'"><Icon name="settings" /></a>
           </div>
         </div>

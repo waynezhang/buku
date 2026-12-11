@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { toasts, dismissToast } from './store.js';
 import { statusMeta, prettyDate } from './utils.js';
+import { router } from './router.js';
 
 const ICONS = {
   plus: ['M12 5v14', 'M5 12h14'],
@@ -13,6 +14,8 @@ const ICONS = {
   'chevron-down': ['m6 9 6 6 6-6'],
   'chevron-up': ['m18 15-6-6-6 6'],
   more: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
+  library: ['M5 4v16', 'M9.5 4v16', 'm14 4.6 4.2 15'],
+  calendar: ['M8 2v4', 'M16 2v4', 'M3 10h18', 'M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z'],
   'arrow-right': ['M5 12h14', 'm12 5 7 7-7 7'],
   home: ['M3 10.5 12 3l9 7.5', 'M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5'],
   book: ['M12 6.25v13', 'M12 6.25C10.83 5.48 9.25 5 7.5 5S4.17 5.48 3 6.25v13C4.17 18.48 5.75 18 7.5 18s3.33.48 4.5 1.25m0-13C13.17 5.48 14.75 5 16.5 5s3.33.48 4.5 1.25v13C19.83 18.48 18.25 18 16.5 18s-3.33.48-4.5 1.25'],
@@ -225,10 +228,88 @@ export const SuggestInput = {
     </div>`,
 };
 
+// Page title that switches between the three library views.
+// Books · Authors · Series. Swiping left/right anywhere on the page moves
+// to the next/previous view; the switch replaces history so Back leaves the
+// library instead of stepping through views.
+const LIBRARY_VIEWS = [
+  { key: 'books', label: 'Books', href: '/page/books' },
+  { key: 'author', label: 'Authors', href: '/page/authors' },
+  { key: 'series', label: 'Series', href: '/page/serieses' },
+];
+let slideFrom = 0; // +1: new view enters from the right, -1: from the left
+
+function scrollsSideways(el) {
+  for (; el && el !== document.body; el = el.parentElement) {
+    if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true;
+  }
+  return false;
+}
+
+export const LibrarySwitch = {
+  props: { active: String },
+  setup(props) {
+    const go = (i, dir = 0) => {
+      const v = LIBRARY_VIEWS[i];
+      if (!v || v.key === props.active) return;
+      slideFrom = dir || Math.sign(i - LIBRARY_VIEWS.findIndex((x) => x.key === props.active));
+      router.replace(v.href);
+      window.scrollTo(0, 0);
+    };
+
+    let start = null;
+    const onStart = (e) => {
+      const t = e.touches[0];
+      start = null;
+      if (e.touches.length > 1) return;
+      if (t.clientX < 24 || t.clientX > window.innerWidth - 24) return; // leave iOS edge-swipe (back) alone
+      if (e.target.closest('input, textarea, select, [role=dialog]') || scrollsSideways(e.target)) return;
+      start = { x: t.clientX, y: t.clientY, t: Date.now() };
+    };
+    const onEnd = (e) => {
+      if (!start) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - start.x, dy = t.clientY - start.y;
+      const quick = Date.now() - start.t < 700;
+      start = null;
+      if (!quick || Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+      const i = LIBRARY_VIEWS.findIndex((x) => x.key === props.active);
+      go(dx < 0 ? i + 1 : i - 1, dx < 0 ? 1 : -1);
+    };
+
+    onMounted(() => {
+      document.addEventListener('touchstart', onStart, { passive: true });
+      document.addEventListener('touchend', onEnd, { passive: true });
+      if (slideFrom) {
+        const main = document.querySelector('main');
+        main?.animate?.(
+          [{ transform: `translateX(${slideFrom * 28}px)`, opacity: 0.3 }, { transform: 'none', opacity: 1 }],
+          { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' },
+        );
+        slideFrom = 0;
+      }
+    });
+    onUnmounted(() => {
+      document.removeEventListener('touchstart', onStart);
+      document.removeEventListener('touchend', onEnd);
+    });
+
+    const pick = (i) => go(i);
+    return { views: LIBRARY_VIEWS, pick };
+  },
+  template: `
+    <nav class="flex min-w-0 items-baseline gap-4" aria-label="Library">
+      <a v-for="(v, i) in views" :key="v.key" :href="v.href" :aria-current="v.key === active ? 'page' : null"
+         @click.prevent="pick(i)"
+         class="text-2xl font-semibold tracking-tight transition-colors"
+         :class="v.key === active ? 'text-stone-900 dark:text-stone-50' : 'text-stone-300 hover:text-stone-500 dark:text-stone-600 dark:hover:text-stone-400'">{{ v.label }}</a>
+    </nav>`,
+};
+
 export const Loading = {
   template: `
     <div class="flex justify-center py-16">
-      <span class="h-5 w-5 animate-spin rounded-full border-2 border-stone-300 border-t-stone-700 dark:border-stone-700 dark:border-t-stone-300"></span>
+      <span class="h-5 w-5 opacity-0 [animation:spin_1s_linear_infinite,appear_.2s_.4s_forwards] motion-reduce:[animation:appear_.2s_.4s_forwards] rounded-full border-2 border-stone-300 border-t-stone-700 dark:border-stone-700 dark:border-t-stone-300"></span>
     </div>`,
 };
 

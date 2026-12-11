@@ -27,10 +27,20 @@ async function request(method, url, body) {
   return data;
 }
 
+// The last response of each GET, so a page revisited (e.g. swiping between
+// Books, Authors and Series) can show it at once while it refetches. Any
+// write clears it, so a stale list is never shown after a change.
+const cache = new Map();
+
 export const api = {
-  get: (url) => request('GET', url),
-  post: (url, body = {}) => request('POST', url, body),
-  del: (url) => request('DELETE', url),
+  get: async (url) => {
+    const data = await request('GET', url);
+    cache.set(url, data);
+    return data;
+  },
+  peek: (url) => cache.get(url) ?? null,
+  post: (url, body = {}) => { cache.clear(); return request('POST', url, body); },
+  del: (url) => { cache.clear(); return request('DELETE', url); },
 };
 
 export async function refreshAuth() {

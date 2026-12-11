@@ -37,7 +37,7 @@ export const GroupList = {
   props: ['kind'],
   setup(props) {
     const k = KINDS[props.kind];
-    const items = ref(null);
+    const items = ref(api.peek(k.listAPI));
     const q = ref('');
     const order = ref('name');
 
@@ -46,7 +46,7 @@ export const GroupList = {
         items.value = await api.get(k.listAPI);
       } catch (e) {
         toast(e.message, 'error');
-        items.value = [];
+        items.value ??= [];
       }
     });
 
@@ -63,7 +63,7 @@ export const GroupList = {
   template: `
     <div class="space-y-5">
       <div class="flex items-baseline justify-between">
-        <h1 class="page-title">{{ k.title }}</h1>
+        <LibrarySwitch :active="kind" />
         <span v-if="items" class="text-sm tabular-nums text-stone-500">{{ shown.length }}</span>
       </div>
 
@@ -89,7 +89,7 @@ export const GroupBooks = {
   props: ['kind', 'name'],
   setup(props) {
     const k = KINDS[props.kind];
-    const books = ref(null);
+    const books = ref(api.peek(k.booksAPI(props.name)) && k.order(api.peek(k.booksAPI(props.name))));
     const renaming = ref(false);
     const newName = ref('');
     const saving = ref(false);

@@ -1,90 +1,96 @@
+// Reading: the book(s) in progress up front, then this year at a glance
+// (finished per month, the latest few), and a quiet link to the to-read pile.
+// No action buttons: tapping a book opens its page, whose bottom bar starts
+// or finishes it (all actions stay in the thumb zone on phones).
 import { ref, computed, onMounted } from 'vue';
 import { api } from '../api.js';
 import { toast } from '../store.js';
-import { statusMeta } from '../utils.js';
+import { prettyDate, daysBetween, isoDate, today, enc } from '../utils.js';
+
+const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
 export default {
   setup() {
     const data = ref(null);
-    const year = new Date().getFullYear();
+    const finishedBooks = ref([]);
+    const now = new Date();
+    const year = now.getFullYear();
 
     onMounted(async () => {
       try {
-        data.value = await api.get('/api/home.json');
+        const [home, read] = await Promise.all([api.get('/api/home.json'), api.get('/api/books/read.json')]);
+        data.value = home;
+        finishedBooks.value = read
+          .filter((b) => b.finished_at)
+          .sort((a, b) => isoDate(b.finished_at).localeCompare(isoDate(a.finished_at)));
       } catch (e) {
         toast(e.message, 'error');
       }
     });
 
-    const thisYear = computed(() => data.value?.current_year_record?.count || 0);
-
-    const stats = computed(() => {
-      const c = data.value?.counts || {};
-      return [
-        { label: 'Finished', value: c.finished || 0, href: '/page/books?status=read', dot: statusMeta('read').dot },
-        { label: 'Reading', value: c.reading || 0, href: '/page/books?status=reading', dot: statusMeta('reading').dot },
-        { label: 'To read', value: c.to_read || 0, href: '/page/books?status=to-read', dot: statusMeta('to-read').dot },
-      ];
+    const thisYear = computed(() => finishedBooks.value.filter((b) => isoDate(b.finished_at).startsWith(String(year))));
+    const months = computed(() => {
+      const counts = Array(12).fill(0);
+      for (const b of thisYear.value) counts[Number(isoDate(b.finished_at).slice(5, 7)) - 1]++;
+      return counts.map((n, i) => ({ n, label: MONTHS[i], future: i > now.getMonth(), current: i === now.getMonth() }));
     });
-
-    const years = computed(() => {
-      const records = (data.value?.year_records || [])
-        .filter((r) => r.year > 0)
-        .sort((a, b) => a.year - b.year);
-      const max = Math.max(1, ...records.map((r) => r.count));
-      const short = records.length > 8;
-      return records.map((r) => ({
-        ...r,
-        pct: Math.max(2, Math.round((r.count / max) * 100)),
-        label: short ? `'${String(r.year).slice(2)}` : String(r.year),
-      }));
-    });
-
-    return { data, year, thisYear, stats, years };
+    const recent = computed(() => finishedBooks.value.slice(0, 5));
+    const toRead = computed(() => data.value?.counts?.to_read || 0);
+    const progress = (b) => {
+      if (!b.started_at) return '';
+      const d = daysBetween(b.started_at, today());
+      return `Day ${d} · since ${prettyDate(b.started_at)}`;
+    };
+    return { data, year, thisYear, months, recent, toRead, progress, enc };
   },
   template: `
     <Loading v-if="!data" />
     <div v-else class="space-y-12">
-      <section>
-        <p class="eyebrow">{{ year }}</p>
-        <h1 class="mt-2 text-3xl font-semibold leading-tight tracking-tight text-stone-900 dark:text-stone-50 sm:text-4xl">
-          <a :href="'/page/books?status=read&year=' + year" class="decoration-stone-300 decoration-1 underline-offset-8 hover:underline dark:decoration-stone-600">{{ thisYear }} {{ thisYear === 1 ? 'book' : 'books' }}</a>
-          read this year
-        </h1>
-        <div class="mt-6 flex gap-10">
-          <a v-for="s in stats" :key="s.label" :href="s.href" class="transition-opacity active:opacity-60 sm:hover:opacity-70">
-            <div class="text-2xl tabular-nums text-stone-900 dark:text-stone-50">{{ s.value }}</div>
-            <div class="mt-0.5 flex items-center gap-1.5 text-xs text-stone-500 dark:text-stone-400">
-              <span class="h-1.5 w-1.5 rounded-full" :class="s.dot"></span>{{ s.label }}
-            </div>
+      <header>
+        <h1 class="page-title">Reading</h1>
+      </header>
+
+      <section class="-mt-6">
+        <div v-if="data.reading_books?.length" class="space-y-6">
+          <a v-for="b in data.reading_books" :key="b.id" :href="'/page/book/' + b.id"
+             class="block transition-opacity active:opacity-60">
+            <p class="text-2xl font-semibold leading-snug tracking-tight text-stone-900 dark:text-stone-100">{{ b.title }}</p>
+            <p class="mt-1 text-stone-600 dark:text-stone-300">{{ b.author }}</p>
+            <p class="mt-3 flex items-center gap-2 text-sm text-stone-500 dark:text-stone-400">
+              <span class="h-2 w-2 rounded-full bg-amber-500"></span>{{ progress(b) }}
+            </p>
           </a>
         </div>
+        <p v-else class="text-stone-500 dark:text-stone-400">Nothing in progress.</p>
       </section>
 
-      <section v-if="data.reading_books?.length">
-        <h2 class="eyebrow mb-3">Currently reading</h2>
+      <section>
+        <a :href="'/page/journal?year=' + year" class="block transition-opacity active:opacity-60">
+          <h2 class="flex items-baseline justify-between">
+            <span class="eyebrow">{{ year }}</span>
+            <span class="text-sm text-stone-500 dark:text-stone-400"><span class="font-medium text-stone-900 dark:text-stone-100 tabular-nums">{{ thisYear.length }}</span> finished</span>
+          </h2>
+          <div class="mt-3 grid grid-cols-12 items-end gap-1" aria-hidden="true">
+            <div v-for="(m, i) in months" :key="i" class="flex flex-col items-center gap-1.5">
+              <div class="flex min-h-16 flex-col-reverse items-center gap-1">
+                <span v-for="k in m.n" :key="k" class="h-2 w-2 rounded-full bg-stone-800 dark:bg-stone-300"></span>
+                <span v-if="!m.n" class="h-2 w-2 rounded-full" :class="m.future ? '' : 'bg-stone-200 dark:bg-stone-700'"></span>
+              </div>
+              <span class="text-[11px]" :class="m.current ? 'font-semibold text-stone-900 dark:text-stone-100' : 'text-stone-400 dark:text-stone-500'">{{ m.label }}</span>
+            </div>
+          </div>
+        </a>
+      </section>
+
+      <section v-if="recent.length">
+        <h2 class="eyebrow mb-1">Recently finished</h2>
         <div class="list">
-          <BookRow v-for="b in data.reading_books" :key="b.id" :book="b" />
+          <BookRow v-for="b in recent" :key="b.id" :book="b" />
         </div>
       </section>
 
-      <section v-if="years.length">
-        <h2 class="eyebrow mb-3">Books per year</h2>
-        <div class="pt-6">
-          <div class="flex h-40 items-end gap-1.5">
-            <a v-for="y in years" :key="y.year" :href="'/page/books?status=read&year=' + y.year"
-               :title="y.year + ': ' + y.count + ' books'"
-               class="group relative flex h-full flex-1 items-end">
-              <span class="absolute inset-x-0 -top-5 text-center text-[11px] tabular-nums text-stone-500 opacity-0 transition-opacity group-hover:opacity-100">{{ y.count }}</span>
-              <span class="w-full rounded-sm transition-colors"
-                    :class="y.year === year ? 'bg-amber-500' : 'bg-stone-300 group-hover:bg-stone-500 dark:bg-stone-700 dark:group-hover:bg-stone-500'"
-                    :style="{ height: y.pct + '%' }"></span>
-            </a>
-          </div>
-          <div class="mt-2 flex gap-1.5">
-            <span v-for="y in years" :key="y.year" class="flex-1 text-center text-[11px] tabular-nums text-stone-400">{{ y.label }}</span>
-          </div>
-        </div>
-      </section>
+      <a v-if="toRead" href="/page/books?status=to-read" class="inline-flex min-h-11 items-center gap-1 text-sm text-stone-400 transition-opacity active:opacity-60 dark:text-stone-500">
+        <span class="tabular-nums">{{ toRead }}</span> to read <Icon name="arrow-right" :size="14" />
+      </a>
     </div>`,
 };

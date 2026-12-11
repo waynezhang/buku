@@ -14,7 +14,7 @@ const SORTS = [
 export default {
   props: ['status'], // preset for /page/backlog
   setup(props) {
-    const all = ref(null);
+    const all = ref(api.peek('/api/books.json'));
     const q = ref(route.query.q || '');
     const status = ref(route.query.status || props.status || 'all');
     const year = ref(route.query.year || 'all');
@@ -26,7 +26,7 @@ export default {
         all.value = await api.get('/api/books.json');
       } catch (e) {
         toast(e.message, 'error');
-        all.value = [];
+        all.value ??= [];
       }
     });
 
@@ -81,7 +81,7 @@ export default {
   template: `
     <div class="space-y-5">
       <div class="flex items-baseline justify-between gap-4">
-        <h1 class="page-title">Books<span v-if="all" class="ml-2 text-base font-normal tabular-nums text-stone-400">{{ books.length }}</span></h1>
+        <LibrarySwitch active="books" />
         <label class="relative inline-flex shrink-0 items-center gap-1 text-sm text-stone-500 dark:text-stone-400">
           {{ SORTS.find((s) => s.value === sortBy)?.label }}<Icon name="chevron-down" :size="14" />
           <select v-model="sortBy" class="absolute inset-0 cursor-pointer opacity-0" aria-label="Sort by">
