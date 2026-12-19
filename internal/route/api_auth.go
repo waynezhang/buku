@@ -80,6 +80,7 @@ func apiCheckAuth(c *fiber.Ctx, cfg *config.Config) error {
 	username := sess.Get("username")
 
 	if authenticated == true {
+		_ = sess.Save() // slide the expiry on app open; failure only means it isn't extended
 		return c.JSON(fiber.Map{
 			"authenticated": true,
 			"username":      username,

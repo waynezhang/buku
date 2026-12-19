@@ -13,7 +13,7 @@ func Load(path string) (*gorm.DB, error) {
 		return nil, err
 	}
 
-	err = db.AutoMigrate(&models.Book{})
+	err = db.AutoMigrate(&models.Book{}, &Session{})
 	if err != nil {
 		return nil, err
 	}
