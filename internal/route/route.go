@@ -3,6 +3,7 @@ package route
 import (
 	"time"
 	"waynezhang/buku/internal/infra/config"
+	"waynezhang/buku/internal/infra/database"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/helmet"
@@ -32,6 +33,11 @@ func requireAuth(cfg *config.Config) fiber.Handler {
 			return c.Status(401).JSON(fiber.Map{"ok": false, "message": "Authentication required"})
 		}
 
+		// Save resets the expiry, so the session slides while the app is in use.
+		if err := sess.Save(); err != nil {
+			return renderJSONError(c, "Session save error")
+		}
+
 		return c.Next()
 	}
 }
@@ -56,6 +62,8 @@ func Load(cfg *config.Config, db *gorm.DB) *fiber.App {
 		CookieHTTPOnly: true,
 		CookieSecure:   cfg.CookieSecure,
 		CookieSameSite: fiber.CookieSameSiteStrictMode,
+		Expiration:     30 * 24 * time.Hour,
+		Storage:        database.NewSessionStorage(db),
 	})
 
 	loginLimiter := limiter.New(limiter.Config{
